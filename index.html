@@ -1,0 +1,280 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Punch Monkey: Mama's Revenge!</title>
+    <style>
+        body {
+            font-family: 'Arial', sans-serif;
+            background-color: #222;
+            color: white;
+            text-align: center;
+            margin: 0;
+            padding: 20px;
+        }
+        h1 { color: #ffcc00; margin-bottom: 5px; }
+        .container { max-width: 500px; margin: 0 auto; background: #333; padding: 20px; border-radius: 10px; box-shadow: 0 4px 15px rgba(0,0,0,0.5); }
+        
+        /* Facebook Gate Screen */
+        #gate-screen, #game-over-screen { display: block; }
+        #game-screen { display: none; }
+        
+        button {
+            background-color: #1877f2; color: white; border: none; padding: 12px 25px;
+            font-size: 16px; font-weight: bold; border-radius: 5px; cursor: pointer; margin: 10px;
+            transition: 0.2s;
+        }
+        button:hover { opacity: 0.9; }
+        button:disabled { background-color: #555; cursor: not-allowed; }
+        
+        #start-btn { background-color: #42b72a; }
+
+        /* Canvas Game Area */
+        canvas {
+            background: linear-gradient(#70c5ce, #8ee5ee);
+            display: block; margin: 20px auto; border: 4px solid #fff; border-radius: 5px;
+            max-width: 100%;
+        }
+
+        /* Leaderboard */
+        .leaderboard { background: #444; padding: 15px; border-radius: 5px; margin-top: 20px; text-align: left; }
+        .leaderboard h3 { margin-top: 0; color: #ffcc00; text-align: center;}
+        .leaderboard ol { padding-left: 20px; }
+        .leaderboard li { margin-bottom: 5px; font-size: 16px; }
+        
+        .controls-hint { font-size: 14px; color: #aaa; margin-top: 10px; }
+    </style>
+</head>
+<body>
+
+<div class="container">
+    <h1>Punch Monkey</h1>
+    <p style="color: #ffcc00; font-weight: bold; margin-top: 0;">Mama's Revenge!</p>
+
+    <!-- STEP 1: FACEBOOK GATE SCREEN -->
+    <div id="gate-screen">
+        <p>⚠️ <strong>Requirement:</strong> You must follow our Facebook page to unlock and play this game!</p>
+        <button id="fb-btn" onclick="followFB()">1. Follow on Facebook 🚀</button>
+        <br>
+        <button id="start-btn" disabled onclick="startGame()">2. Play Game 🎮</button>
+    </div>
+
+    <!-- STEP 2: GAME SCREEN -->
+    <div id="game-screen">
+        <div style="display: flex; justify-content: space-between; font-size: 18px; font-weight: bold; padding: 0 10px;">
+            <span id="score-txt">Score: 0</span>
+            <span id="lives-txt">Lives: ❤️❤️❤️</span>
+        </div>
+        <canvas id="gameCanvas" width="400" height="400"></canvas>
+        <p class="controls-hint">Use <strong>LEFT / RIGHT Arrow Keys</strong> or <strong>Tap Screen Sides</strong> to Move & Punch!</p>
+    </div>
+
+    <!-- STEP 3: GAME OVER & LEADERBOARD -->
+    <div id="game-over-screen" style="display:none;">
+        <h2 style="color: #ff4444;">GAME OVER</h2>
+        <p>Punch Monkey got you!</p>
+        <p id="final-score" style="font-size: 20px; font-weight: bold;"></p>
+        
+        <input type="text" id="username" placeholder="Enter your name" style="padding: 8px; font-size: 16px; border-radius: 4px; border: none; width: 60%; margin-bottom: 10px;"><br>
+        <button onclick="submitScore()" style="background-color: #ff9900;">Submit to Leaderboard</button>
+        <br>
+        <button onclick="restartGame()" style="background-color: #42b72a;">Play Again</button>
+    </div>
+
+    <!-- LEADERBOARD COMPONENT -->
+    <div class="leaderboard">
+        <h3>🏆 Top Mama Players</h3>
+        <ol id="leaderboard-list">
+            <li>Loading rankings...</li>
+        </ol>
+    </div>
+</div>
+
+<script>
+    // Facebook Verification Gate
+    let hasFollowed = false;
+    function followFB() {
+        // Opens your FB page in a new tab
+        window.open("https://www.facebook.com/outofcontexttv/", "_blank");
+        hasFollowed = true;
+        document.getElementById('start-btn').disabled = false;
+        document.getElementById('fb-btn').innerText = "✅ Followed!";
+        document.getElementById('fb-btn').style.backgroundColor = "#555";
+    }
+
+    // Game Variables
+    const canvas = document.getElementById("gameCanvas");
+    const ctx = canvas.getContext("2d");
+    
+    let gameInterval;
+    let score = 0;
+    let lives = 3;
+    let isPlaying = false;
+
+    // Entities
+    let mama = { x: 180, y: 320, width: 50, height: 60, speed: 15 };
+    let monkey = { x: 170, y: 20, width: 60, height: 50, dir: 1, speed: 3 };
+    let bananas = [];
+
+    // Init Leaderboard
+    displayLeaderboard();
+
+    function startGame() {
+        document.getElementById('gate-screen').style.display = 'none';
+        document.getElementById('game-over-screen').style.display = 'none';
+        document.getElementById('game-screen').style.display = 'block';
+        
+        resetGameStats();
+        isPlaying = true;
+        gameInterval = setInterval(gameLoop, 1000 / 60); // 60 FPS
+        spawnBananaInterval = setInterval(spawnBanana, 1000); // Monkey throws every 1 second
+    }
+
+    function resetGameStats() {
+        score = 0;
+        lives = 3;
+        bananas = [];
+        mama.x = 180;
+        monkey.x = 170;
+        updateUI();
+    }
+
+    function updateUI() {
+        document.getElementById('score-txt').innerText = "Score: " + score;
+        document.getElementById('lives-txt').innerText = "Lives: " + "❤️".repeat(lives);
+    }
+
+    // Game Core Loop
+    function gameLoop() {
+        ctx.clearRect(0, 0, canvas.width, canvas.height);
+        
+        // 1. Move Monkey back and forth
+        monkey.x += monkey.speed * monkey.dir;
+        if (monkey.x <= 0 || monkey.x >= canvas.width - monkey.width) {
+            monkey.dir *= -1;
+        }
+
+        // 2. Draw Monkey (Brown Box style for simple HTML placeholder)
+        ctx.fillStyle = "#8B4513"; 
+        ctx.fillRect(monkey.x, monkey.y, monkey.width, monkey.height);
+        ctx.fillStyle = "#fff";
+        ctx.font = "12px Arial";
+        ctx.fillText("🐒 MONKEY", monkey.x + 2, monkey.y + 30);
+
+        // 3. Draw Oran Mama Doll
+        ctx.fillStyle = "#FF69B4"; // Pink Dress Mama
+        ctx.fillRect(mama.x, mama.y, mama.width, mama.height);
+        ctx.fillStyle = "#fff";
+        ctx.fillText("👩 MAMA", mama.x + 5, mama.y + 35);
+
+        // 4. Update & Draw Bananas
+        for (let i = bananas.length - 1; i >= 0; i--) {
+            let b = bananas[i];
+            b.y += b.speed;
+
+            // Draw Banana
+            ctx.fillStyle = "#FFFF00";
+            ctx.beginPath();
+            ctx.arc(b.x, b.y, 8, 0, Math.PI * 2);
+            ctx.fill();
+
+            // Collision check with Mama Doll
+            if (b.y >= mama.y && b.y <= mama.y + mama.height && b.x >= mama.x && b.x <= mama.x + mama.width) {
+                bananas.splice(i, 1);
+                lives--;
+                updateUI();
+                if (lives <= 0) gameOver();
+                continue;
+            }
+
+            // Missed banana (Mama successfully dodged & punched the zone under the monkey!)
+            if (b.y > canvas.height) {
+                bananas.splice(i, 1);
+                score += 10; // Earn points for surviving the throw
+                updateUI();
+            }
+        }
+    }
+
+    function spawnBanana() {
+        if (!isPlaying) return;
+        bananas.push({
+            x: monkey.x + monkey.width / 2,
+            y: monkey.y + monkey.height,
+            speed: 4 + (score / 50) // Gets faster as score goes up!
+        });
+    }
+
+    // Input Controls
+    document.addEventListener("keydown", function(e) {
+        if (!isPlaying) return;
+        if (e.key === "ArrowLeft" && mama.x > 0) {
+            mama.x -= mama.speed;
+        }
+        if (e.key === "ArrowRight" && mama.x < canvas.width - mama.width) {
+            mama.x += mama.speed;
+        }
+    });
+
+    // Touch/Click Canvas Controls for Mobile Facebook Users
+    canvas.addEventListener("click", function(e) {
+        if (!isPlaying) return;
+        const rect = canvas.getBoundingClientRect();
+        const clickX = e.clientX - rect.left;
+        if (clickX < canvas.width / 2 && mama.x > 0) {
+            mama.x -= mama.speed * 1.5;
+        } else if (clickX >= canvas.width / 2 && mama.x < canvas.width - mama.width) {
+            mama.x += mama.speed * 1.5;
+        }
+    });
+
+    function gameOver() {
+        isPlaying = false;
+        clearInterval(gameInterval);
+        clearInterval(spawnBananaInterval);
+        document.getElementById('game-screen').style.display = 'none';
+        document.getElementById('game-over-screen').style.display = 'block';
+        document.getElementById('final-score').innerText = "Your Score: " + score;
+    }
+
+    function restartGame() {
+        startGame();
+    }
+
+    // Leaderboard Data Management (Using LocalStorage)
+    function submitScore() {
+        let name = document.getElementById('username').value.trim();
+        if (name === "") name = "Anonymous Mama";
+        
+        let scores = JSON.parse(localStorage.getItem('punchMonkey_scores')) || [];
+        scores.push({ name: name, score: score });
+        scores.sort((a, b) => b.score - a.score); // Sort highest first
+        scores = scores.slice(0, 5); // Keep top 5
+        
+        localStorage.setItem('punchMonkey_scores', JSON.stringify(scores));
+        displayLeaderboard();
+        
+        // Reset view back to start
+        document.getElementById('username').value = "";
+        document.getElementById('game-over-screen').style.display = 'none';
+        document.getElementById('gate-screen').style.display = 'block';
+    }
+
+    function displayLeaderboard() {
+        let scores = JSON.parse(localStorage.getItem('punchMonkey_scores')) || [
+            {name: "ProMama_99", score: 150},
+            {name: "MonkeyBasher", score: 100},
+            {name: "OranWarrior", score: 50}
+        ];
+        
+        let listHtml = "";
+        scores.forEach(entry => {
+            listHtml += `<li><strong>${entry.name}</strong> - ${entry.score} pts</li>`;
+        });
+        document.getElementById('leaderboard-list').innerHTML = listHtml;
+    }
+</script>
+
+</body>
+</html>
